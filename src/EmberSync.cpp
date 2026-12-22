@@ -2,11 +2,12 @@
 #include <WiFi.h>
 #include <WiFiClientSecure.h>
 #include <HTTPClient.h>
+#include <Update.h>
 
 EmberSync::EmberSync()
     : _ssid("Wokwi-GUEST"),
       _password(""),
-      _firmwareVersion("0.1.0"),
+      _firmwareVersion("0.2.0"),
       _bridgeUrl("https://api.embersync.in/device/event") {}
 
 bool EmberSync::begin(const char* claimCode) {
@@ -30,8 +31,11 @@ void EmberSync::loop() {
     _lastReconnectAt = millis();
     connectWiFi();
   }
-  // MVP: command/config polling production backend ke saath aayega.
-  // Handlers abhi register ho jate hain taaki user API stable rahe.
+  if (_otaEnabled && isConnected() &&
+      (_lastOTACheckAt == 0 || millis() - _lastOTACheckAt > _otaIntervalMs)) {
+    _lastOTACheckAt = millis();
+    checkForOTA();
+  }
 }
 
 bool EmberSync::isConnected() const {
@@ -113,4 +117,89 @@ String EmberSync::jsonEscape(const String& value) {
     out += c;
   }
   return out;
+}
+
+void EmberSync::enableOTA(unsigned long checkIntervalMs) {
+  _otaEnabled = true;
+  _otaIntervalMs = checkIntervalMs;
+}
+void EmberSync::onBeforeOTA(BeforeOTAHandler handler) { _beforeOTAHandler = handler; }
+
+bool EmberSync::checkForOTA() {
+  if (!isConnected()) return false;
+  WiFiClientSecure client;
+  client.setInsecure();  // MVP; production needs CA validation
+  HTTPClient http;
+  String url = "https://api.embersync.in/ota/check?version=" + _firmwareVersion;
+  if (!http.begin(client, url)) return false;
+  int status = http.GET();
+  if (status != 200) { http.end(); return false; }
+  String body = http.getString();
+  http.end();
+  String version = jsonField(body, "version");
+  String binUrl = jsonField(body, "url");
+  String md5 = jsonField(body, "md5");
+  if (version.length() == 0 || binUrl.length() == 0) return false;
+  if (compareVersions(version, _firmwareVersion) <= 0) {
+    Serial.println("[EmberSync OTA] up to date");
+    return false;
+  }
+  Serial.print("[EmberSync OTA] update available: ");
+  Serial.println(version);
+  if (_beforeOTAHandler && !_beforeOTAHandler()) {
+    Serial.println("[EmberSync OTA] blocked by onBeforeOTA");
+    event("ota_deferred", version.c_str());
+    return false;
+  }
+  event("ota_start", version.c_str());
+  return installOTA(binUrl, md5);
+}
+
+bool EmberSync::installOTA(const String& url, const String& md5) {
+  WiFiClientSecure client;
+  client.setInsecure();  // MVP; production needs CA validation
+  HTTPClient http;
+  http.setFollowRedirects(HTTPC_STRICT_FOLLOW_REDIRECTS);
+  if (!http.begin(client, url)) return false;
+  int status = http.GET();
+  if (status != 200) { http.end(); event("ota_failed", "download"); return false; }
+  int len = http.getSize();
+  if (len <= 0 || !Update.begin(len)) { http.end(); event("ota_failed", "begin"); return false; }
+  if (md5.length() == 32) Update.setMD5(md5.c_str());
+  size_t written = Update.writeStream(*http.getStreamPtr());
+  http.end();
+  if (written != (size_t)len || !Update.end(true)) {
+    event("ota_failed", Update.errorString());
+    return false;
+  }
+  event("ota_done", "restarting");
+  delay(500);
+  ESP.restart();
+  return true;
+}
+
+String EmberSync::jsonField(const String& json, const char* key) {
+  String pat = String("\"") + key + "\"";
+  int i = json.indexOf(pat);
+  if (i < 0) return "";
+  i = json.indexOf(':', i + pat.length());
+  if (i < 0) return "";
+  i = json.indexOf('"', i);
+  if (i < 0) return "";
+  int j = json.indexOf('"', i + 1);
+  if (j < 0) return "";
+  return json.substring(i + 1, j);
+}
+
+int EmberSync::compareVersions(const String& a, const String& b) {
+  int ai = 0, bi = 0;
+  while (ai < (int)a.length() || bi < (int)b.length()) {
+    int av = 0, bv = 0;
+    while (ai < (int)a.length() && isDigit(a[ai])) av = av * 10 + (a[ai++] - '0');
+    while (bi < (int)b.length() && isDigit(b[bi])) bv = bv * 10 + (b[bi++] - '0');
+    if (av != bv) return av > bv ? 1 : -1;
+    if (ai < (int)a.length() && a[ai] == '.') ai++;
+    if (bi < (int)b.length() && b[bi] == '.') bi++;
+  }
+  return 0;
 }
