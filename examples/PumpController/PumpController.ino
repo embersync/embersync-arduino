@@ -24,12 +24,12 @@ void loop() {
   if (tankLevel <= 30 && !pumpOn) {
     pumpOn = true;
     digitalWrite(PUMP_RELAY_PIN, HIGH);
-    ember.event("tank_low", "Tank level low hai, pump start kar diya");
+    ember.event("tank_low", "Tank level low, pump started");
   }
   if (tankLevel >= 95 && pumpOn) {
     pumpOn = false;
     digitalWrite(PUMP_RELAY_PIN, LOW);
-    ember.event("tank_full", "Tank full ho gaya, pump band kar diya");
+    ember.event("tank_full", "Tank full, pump stopped");
   }
   delay(2000);
 }
