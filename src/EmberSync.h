@@ -8,6 +8,10 @@ public:
   using CommandHandler = std::function<void(const String& command, const String& payload)>;
   using ConfigHandler = std::function<void(const String& key, const String& value)>;
   using BeforeOTAHandler = std::function<bool()>;
+  // Board-independent transport: user supplies HTTPS POST.
+  // Return true on HTTP 2xx. If not set, built-in ESP32/ESP8266 transport is used.
+  using TransportHandler = std::function<bool(const String& url, const String& jsonBody)>;
+  void setTransport(TransportHandler handler);
 
   EmberSync();
 
@@ -46,6 +50,7 @@ private:
   CommandHandler _commandHandler;
   ConfigHandler _configHandler;
   BeforeOTAHandler _beforeOTAHandler;
+  TransportHandler _transportHandler;
   bool _otaEnabled = false;
   unsigned long _otaIntervalMs = 21600000UL;
   unsigned long _lastOTACheckAt = 0;
