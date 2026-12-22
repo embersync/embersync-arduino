@@ -28,6 +28,7 @@ public:
 
   bool telemetry(const char* key, float value);
   bool telemetry(const char* key, int value);
+  bool telemetry(const char* key, double value);
   bool event(const char* kind, const char* detail = "");
 
   void onCommand(CommandHandler handler);

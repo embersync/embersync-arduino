@@ -85,6 +85,7 @@ bool EmberSync::telemetry(const char* key, float value) {
 bool EmberSync::telemetry(const char* key, int value) {
   return telemetry(key, (float)value);
 }
+bool EmberSync::telemetry(const char* key, double value) { return telemetry(key, (float)value); }
 
 bool EmberSync::event(const char* kind, const char* detail) {
   Serial.print("[EmberSync event] ");
