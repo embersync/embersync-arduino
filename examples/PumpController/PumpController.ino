@@ -1,3 +1,4 @@
+#include <WiFi.h>
 #include <EmberSync.h>
 
 EmberSync ember;
@@ -8,7 +9,8 @@ bool pumpOn = false;
 void setup() {
   Serial.begin(115200);
   pinMode(PUMP_RELAY_PIN, OUTPUT);
-  ember.begin("EMBER-000000");  // Telegram /start wala claim code daalo
+  WiFi.begin("YourSSID", "YourPassword");  // your Wi-Fi, your control
+  ember.begin("EMBER-000000");  // claim code from Telegram /start
   ember.onCommand([](const String& command, const String& payload) {
     if (command == "pump_on") digitalWrite(PUMP_RELAY_PIN, HIGH);
     if (command == "pump_off") digitalWrite(PUMP_RELAY_PIN, LOW);
