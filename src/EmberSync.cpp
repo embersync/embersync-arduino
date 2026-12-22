@@ -1,13 +1,20 @@
 #include "EmberSync.h"
+#if defined(ESP32)
 #include <WiFi.h>
 #include <WiFiClientSecure.h>
 #include <HTTPClient.h>
 #include <Update.h>
+#elif defined(ESP8266)
+#include <ESP8266WiFi.h>
+#include <WiFiClientSecureBearSSL.h>
+#include <ESP8266HTTPClient.h>
+#include <Updater.h>
+#endif
 
 EmberSync::EmberSync()
     : _ssid(""),
       _password(""),
-      _firmwareVersion("0.2.1"),
+      _firmwareVersion("0.3.0"),
       _bridgeUrl("https://api.embersync.in/device/event") {}
 
 bool EmberSync::begin(const char* claimCode) {
@@ -18,7 +25,7 @@ bool EmberSync::begin(const char* claimCode) {
   _ssid = ""; _password = "";
   Serial.println("[EmberSync] begin (Wi-Fi managed by user)");
   if (isConnected() && !_onlineSent) {
-    _onlineSent = event("online", "Device connect ho gaya");
+    _onlineSent = event("online", "Device connected");
   }
   return true;
 }
@@ -30,7 +37,7 @@ bool EmberSync::begin(const char* claimCode, const char* ssid, const char* passw
   Serial.println("[EmberSync] begin");
   bool ok = connectWiFi();
   if (ok && !_onlineSent) {
-    _onlineSent = event("online", "Device connect ho gaya");
+    _onlineSent = event("online", "Device connected");
   }
   return ok;
 }
@@ -44,7 +51,7 @@ void EmberSync::loop() {
     connectWiFi();
   }
   if (isConnected() && !_onlineSent && _claimCode.length() > 0) {
-    _onlineSent = event("online", "Device connect ho gaya");
+    _onlineSent = event("online", "Device connected");
   }
   if (_otaEnabled && isConnected() &&
       (_lastOTACheckAt == 0 || millis() - _lastOTACheckAt > _otaIntervalMs)) {
@@ -54,7 +61,12 @@ void EmberSync::loop() {
 }
 
 bool EmberSync::isConnected() const {
+  if (_transportHandler) return true;  // user manages connectivity
+#if defined(ESP32) || defined(ESP8266)
   return WiFi.status() == WL_CONNECTED;
+#else
+  return false;
+#endif
 }
 
 bool EmberSync::telemetry(const char* key, float value) {
@@ -86,12 +98,14 @@ bool EmberSync::event(const char* kind, const char* detail) {
   return postJson(body);
 }
 
+void EmberSync::setTransport(TransportHandler handler) { _transportHandler = handler; }
 void EmberSync::onCommand(CommandHandler handler) { _commandHandler = handler; }
 void EmberSync::onConfig(ConfigHandler handler) { _configHandler = handler; }
 void EmberSync::setFirmwareVersion(const char* version) { _firmwareVersion = version ? version : ""; }
 void EmberSync::setBridgeUrl(const char* url) { _bridgeUrl = url ? url : ""; }
 
 bool EmberSync::connectWiFi() {
+#if defined(ESP32) || defined(ESP8266)
   if (WiFi.status() == WL_CONNECTED) return true;
   Serial.print("[EmberSync] WiFi connect: ");
   Serial.println(_ssid);
@@ -104,9 +118,14 @@ bool EmberSync::connectWiFi() {
   Serial.println();
   Serial.println(WiFi.status() == WL_CONNECTED ? "[EmberSync] WiFi connected" : "[EmberSync] WiFi failed");
   return WiFi.status() == WL_CONNECTED;
+#else
+  return _transportHandler != nullptr;
+#endif
 }
 
 bool EmberSync::postJson(const String& body) {
+  if (_transportHandler) return _transportHandler(_bridgeUrl, body);
+#if defined(ESP32)
   WiFiClientSecure client;
   client.setInsecure();  // MVP demo only; production me certificate pinning/CA hoga
   HTTPClient http;
@@ -117,6 +136,18 @@ bool EmberSync::postJson(const String& body) {
   Serial.println(status);
   http.end();
   return status >= 200 && status < 300;
+#elif defined(ESP8266)
+  BearSSL::WiFiClientSecure client;
+  client.setInsecure();  // MVP demo only
+  HTTPClient http;
+  if (!http.begin(client, _bridgeUrl)) return false;
+  http.addHeader("Content-Type", "application/json");
+  int status = http.POST(body);
+  http.end();
+  return status >= 200 && status < 300;
+#else
+  return false;  // set a custom transport with setTransport()
+#endif
 }
 
 String EmberSync::jsonEscape(const String& value) {
@@ -137,6 +168,9 @@ void EmberSync::enableOTA(unsigned long checkIntervalMs) {
 void EmberSync::onBeforeOTA(BeforeOTAHandler handler) { _beforeOTAHandler = handler; }
 
 bool EmberSync::checkForOTA() {
+#if !defined(ESP32)
+  return false;  // OTA built-in transport is ESP32-only for now
+#else
   if (!isConnected()) return false;
   WiFiClientSecure client;
   client.setInsecure();  // MVP; production needs CA validation
@@ -164,9 +198,13 @@ bool EmberSync::checkForOTA() {
   }
   event("ota_start", version.c_str());
   return installOTA(binUrl, md5);
+#endif
 }
 
 bool EmberSync::installOTA(const String& url, const String& md5) {
+#if !defined(ESP32)
+  (void)url; (void)md5; return false;
+#else
   WiFiClientSecure client;
   client.setInsecure();  // MVP; production needs CA validation
   HTTPClient http;
@@ -187,6 +225,7 @@ bool EmberSync::installOTA(const String& url, const String& md5) {
   delay(500);
   ESP.restart();
   return true;
+#endif
 }
 
 String EmberSync::jsonField(const String& json, const char* key) {
