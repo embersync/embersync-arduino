@@ -80,3 +80,19 @@ and command/config polling are on the roadmap.
 ## License
 
 MIT
+
+
+## Board-independent transport
+
+Wi-Fi and internet are controlled by your sketch. On ESP32/ESP8266 the
+built-in transport is used automatically. On any other board, supply your
+own HTTPS POST:
+
+```cpp
+ember.setTransport([](const String& url, const String& body) {
+  // POST body (JSON) to url using your board's network stack
+  return true;  // true on HTTP 2xx
+});
+ember.begin("EMBER-123456");
+ember.event("dry_run", "Pump dry-run detected");
+```
