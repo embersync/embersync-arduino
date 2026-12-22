@@ -37,7 +37,8 @@ ember.event("dry_run", "Pump is running but tank level is not rising");
 ## API
 
 - `ember.begin(claimCode)` — Wi-Fi + cloud setup
-- `ember.begin(claimCode, ssid, password)` — with explicit Wi-Fi credentials
+- `ember.begin(claimCode)` — Wi-Fi is controlled by your sketch; connect with `WiFi.begin(...)` yourself. EmberSync never chooses a network.
+- `ember.begin(claimCode, ssid, password)` — optional convenience using your own credentials
 - `ember.loop()` — maintain the connection (call in `loop()`)
 - `ember.telemetry(key, value)` — sensor/state value (float or int)
 - `ember.event(kind, detail)` — alert/event, delivered to Telegram/WhatsApp
