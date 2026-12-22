@@ -11,9 +11,12 @@ public:
 
   EmberSync();
 
-  // Demo/MVP: Wokwi-GUEST WiFi + temporary bridge.
-  // Production me endpoint api.embersync.in hoga aur WiFi provisioning aayega.
+  // Wi-Fi is controlled by the user sketch, not by EmberSync.
+  // Connect Wi-Fi yourself, then call begin(claimCode):
+  //   WiFi.begin("YourSSID", "YourPassword");
+  //   ember.begin("EMBER-123456");
   bool begin(const char* claimCode);
+  // Optional convenience: let EmberSync connect with YOUR credentials.
   bool begin(const char* claimCode, const char* ssid, const char* password);
 
   void loop();

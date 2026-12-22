@@ -5,13 +5,22 @@
 #include <Update.h>
 
 EmberSync::EmberSync()
-    : _ssid("Wokwi-GUEST"),
+    : _ssid(""),
       _password(""),
-      _firmwareVersion("0.2.0"),
+      _firmwareVersion("0.2.1"),
       _bridgeUrl("https://api.embersync.in/device/event") {}
 
 bool EmberSync::begin(const char* claimCode) {
-  return begin(claimCode, _ssid.c_str(), _password.c_str());
+  // Wi-Fi is controlled by the user sketch. EmberSync never chooses a
+  // network: connect Wi-Fi yourself (WiFi.begin(...)) before or after
+  // this call; events are sent once WiFi.status() == WL_CONNECTED.
+  _claimCode = claimCode ? claimCode : "";
+  _ssid = ""; _password = "";
+  Serial.println("[EmberSync] begin (Wi-Fi managed by user)");
+  if (isConnected() && !_onlineSent) {
+    _onlineSent = event("online", "Device connect ho gaya");
+  }
+  return true;
 }
 
 bool EmberSync::begin(const char* claimCode, const char* ssid, const char* password) {
@@ -27,9 +36,15 @@ bool EmberSync::begin(const char* claimCode, const char* ssid, const char* passw
 }
 
 void EmberSync::loop() {
-  if (WiFi.status() != WL_CONNECTED && millis() - _lastReconnectAt > 10000) {
+  // Only reconnect when the user explicitly gave credentials via
+  // begin(claim, ssid, password). Otherwise Wi-Fi is fully user-managed.
+  if (_ssid.length() > 0 && WiFi.status() != WL_CONNECTED &&
+      millis() - _lastReconnectAt > 10000) {
     _lastReconnectAt = millis();
     connectWiFi();
+  }
+  if (isConnected() && !_onlineSent && _claimCode.length() > 0) {
+    _onlineSent = event("online", "Device connect ho gaya");
   }
   if (_otaEnabled && isConnected() &&
       (_lastOTACheckAt == 0 || millis() - _lastOTACheckAt > _otaIntervalMs)) {
@@ -80,11 +95,7 @@ bool EmberSync::connectWiFi() {
   if (WiFi.status() == WL_CONNECTED) return true;
   Serial.print("[EmberSync] WiFi connect: ");
   Serial.println(_ssid);
-  if (_ssid == "Wokwi-GUEST") {
-    WiFi.begin(_ssid.c_str(), _password.c_str(), 6);
-  } else {
-    WiFi.begin(_ssid.c_str(), _password.c_str());
-  }
+  WiFi.begin(_ssid.c_str(), _password.c_str());
   unsigned long start = millis();
   while (WiFi.status() != WL_CONNECTED && millis() - start < 15000) {
     delay(250);
