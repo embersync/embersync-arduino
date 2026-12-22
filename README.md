@@ -44,6 +44,9 @@ ember.event("dry_run", "Pump is running but tank level is not rising");
 - `ember.onCommand(handler)` — cloud command handler
 - `ember.onConfig(handler)` — remote config handler
 - `ember.setFirmwareVersion(version)` — report firmware version for OTA
+- `ember.enableOTA()` — check for firmware updates every 6 hours
+- `ember.onBeforeOTA(handler)` — return `false` to block install (safety)
+- `ember.checkForOTA()` — check/install now
 - `ember.isConnected()` — connection status
 
 ## Examples
@@ -51,11 +54,27 @@ ember.event("dry_run", "Pump is running but tank level is not rising");
 - `examples/BasicTelemetry` — minimal telemetry + event sketch
 - `examples/PumpController` — water tank / pump controller with dry-run alert
 
+## OTA updates
+
+```cpp
+ember.setFirmwareVersion("1.0.0");
+ember.enableOTA();
+ember.onBeforeOTA([]() {
+  return !pumpOn;  // never update while the pump is running
+});
+```
+
+The device checks `https://api.embersync.in/ota/check` for a newer
+version, downloads the `.bin` over HTTPS, verifies the MD5 checksum
+when provided, installs to the inactive flash partition and restarts.
+Status events (`ota_start`, `ota_done`, `ota_failed`, `ota_deferred`)
+are reported to EmberSync Cloud.
+
 ## Status
 
-This is the v0.1.0 MVP. The default endpoint is
-`https://api.embersync.in/device/event`. MQTT/TLS, Wi-Fi provisioning,
-OTA updates and command/config polling are on the roadmap.
+This is the v0.2.0 MVP. The default endpoint is
+`https://api.embersync.in/device/event`. MQTT/TLS, Wi-Fi provisioning
+and command/config polling are on the roadmap.
 
 ## License
 

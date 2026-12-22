@@ -6,3 +6,6 @@ event	KEYWORD2
 onCommand	KEYWORD2
 onConfig	KEYWORD2
 isConnected	KEYWORD2
+enableOTA	KEYWORD2
+onBeforeOTA	KEYWORD2
+checkForOTA	KEYWORD2
